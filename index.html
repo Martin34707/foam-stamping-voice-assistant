@@ -1,0 +1,329 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foam Stamping Voice Assistant</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 20px;
+  font-family: Arial, sans-serif;
+  background: #101827;
+  color: white;
+}
+
+.container {
+  max-width: 650px;
+  margin: 30px auto;
+  text-align: center;
+  background: #1c2940;
+  padding: 25px;
+  border-radius: 18px;
+}
+
+h1 { font-size: 25px; }
+
+.subtitle { color: #aab8cc; }
+
+#mic {
+  width: 135px;
+  height: 135px;
+  border-radius: 50%;
+  border: none;
+  background: #55d6bd;
+  color: #10201d;
+  font-size: 19px;
+  font-weight: bold;
+  margin: 25px;
+  cursor: pointer;
+}
+
+#mic:disabled { opacity: .5; }
+
+.panel {
+  background: #101827;
+  padding: 15px;
+  border-radius: 10px;
+  margin: 12px 0;
+  min-height: 55px;
+  overflow-wrap: anywhere;
+}
+
+.label {
+  text-align: left;
+  color: #55d6bd;
+  font-size: 13px;
+  margin-top: 18px;
+}
+
+button.action {
+  padding: 12px 20px;
+  margin: 6px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.confirm { background: #55d6bd; }
+.cancel { background: #52627c; color: white; }
+
+#confirmation {
+  display: none;
+  border: 1px solid #e9c76b;
+  padding: 15px;
+  border-radius: 10px;
+  margin-top: 15px;
+}
+
+.examples {
+  color: #c4d0e1;
+  line-height: 2;
+  text-align: left;
+}
+
+#status { color: #55d6bd; min-height: 24px; }
+
+.warning {
+  color: #e9c76b;
+  font-size: 13px;
+  margin-top: 20px;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>FOAM STAMPING ASSISTANT</h1>
+<p class="subtitle">English Voice Control</p>
+
+<button id="mic">🎙<br> TAP TO SPEAK</button>
+
+<p id="status">Ready to listen.</p>
+
+<div class="label">RECOGNIZED SPEECH</div>
+<div class="panel" id="speech">
+Your spoken words will appear here.
+</div>
+
+<div class="label">COMMAND PREVIEW</div>
+<div class="panel" id="preview">
+No command selected.
+</div>
+
+<div id="confirmation">
+<p id="confirmText"></p>
+<button class="action confirm" id="confirmBtn">CONFIRM</button>
+<button class="action cancel" id="cancelBtn">CANCEL</button>
+</div>
+
+<div class="label">SUPPORTED COMMANDS</div>
+
+<div class="examples">
+• Press<br>
+• Return<br>
+• Stamp once<br>
+• Stamp 10 times<br>
+• Start batch<br>
+• Stop batch<br>
+• Start continuous<br>
+• Stop continuous<br>
+• Status<br>
+• Reset counter
+</div>
+
+<p class="warning">
+Preview mode only. This webpage is not yet connected to Blynk or ESP32.
+</p>
+
+</div>
+
+<script>
+
+const mic = document.getElementById("mic");
+const statusText = document.getElementById("status");
+const speech = document.getElementById("speech");
+const preview = document.getElementById("preview");
+const confirmation = document.getElementById("confirmation");
+const confirmText = document.getElementById("confirmText");
+
+const Recognition =
+  window.SpeechRecognition ||
+  window.webkitSpeechRecognition;
+
+let pendingCommand = "";
+
+function showCommand(command, needsConfirmation = false) {
+  pendingCommand = command;
+  preview.textContent = command;
+
+  confirmation.style.display =
+    needsConfirmation ? "block" : "none";
+
+  if (needsConfirmation) {
+    confirmText.textContent =
+      "Please review this operation. Confirmation is only a preview; no machine action will occur.";
+  }
+}
+
+function processCommand(input) {
+
+  const command = input.toLowerCase().trim();
+  let match;
+
+  if (command === "press") {
+    showCommand("PRESS position requested.");
+  }
+
+  else if (
+    command === "return" ||
+    command === "home" ||
+    command === "go home"
+  ) {
+    showCommand("RETURN / HOME requested.");
+  }
+
+  else if (
+    command === "stamp once" ||
+    command === "one stamp"
+  ) {
+    showCommand("One complete press-and-return cycle requested.");
+  }
+
+  else if (
+    match = command.match(/^stamp (\d+) times?$/)
+  ) {
+    const number = Number(match[1]);
+
+    if (number >= 1 && number <= 100) {
+      showCommand("Batch target set to " + number + " cycles.");
+    } else {
+      showCommand("Invalid target. Enter a number from 1 to 100.");
+    }
+  }
+
+  else if (command === "start batch") {
+    showCommand("START BATCH requested.", true);
+  }
+
+  else if (
+    command === "stop" ||
+    command === "stop batch" ||
+    command === "stop continuous"
+  ) {
+    showCommand("STOP requested.");
+  }
+
+  else if (
+    command === "start continuous" ||
+    command === "continuous mode"
+  ) {
+    showCommand("START CONTINUOUS requested.", true);
+  }
+
+  else if (command === "status") {
+    showCommand("Machine status requested. Live status is not connected.");
+  }
+
+  else if (
+    command === "reset counter" ||
+    command === "reset batch"
+  ) {
+    showCommand("RESET COUNTER requested.", true);
+  }
+
+  else {
+    showCommand("Command not recognized. Please try again.");
+  }
+}
+
+if (!Recognition) {
+
+  mic.disabled = true;
+
+  statusText.textContent =
+    "Speech recognition is unavailable. Try Chrome or Edge.";
+
+} else {
+
+  const recognition = new Recognition();
+
+  recognition.lang = "en-IN";
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  recognition.continuous = false;
+
+  mic.addEventListener("click", () => {
+
+    try {
+      statusText.textContent = "Listening... Speak now.";
+      recognition.start();
+    } catch (error) {
+      statusText.textContent =
+        "Could not start. Please try again.";
+    }
+
+  });
+
+  recognition.onresult = (event) => {
+
+    const result =
+      event.results[0][0].transcript;
+
+    speech.textContent = result;
+
+    processCommand(result);
+
+    statusText.textContent = "Speech recognized.";
+
+  };
+
+  recognition.onerror = (event) => {
+
+    if (event.error === "not-allowed") {
+      statusText.textContent =
+        "Microphone permission denied. Allow microphone access in Chrome settings.";
+    } else {
+      statusText.textContent =
+        "Recognition error: " + event.error;
+    }
+
+  };
+
+  recognition.onend = () => {
+    if (statusText.textContent === "Listening... Speak now.") {
+      statusText.textContent = "Listening stopped.";
+    }
+  };
+
+}
+
+document.getElementById("confirmBtn").onclick = () => {
+
+  preview.textContent =
+    pendingCommand + " Confirmed for preview only. No machine command was sent.";
+
+  confirmation.style.display = "none";
+
+};
+
+document.getElementById("cancelBtn").onclick = () => {
+
+  preview.textContent = "Command cancelled.";
+  confirmation.style.display = "none";
+  pendingCommand = "";
+
+};
+
+</script>
+
+</body>
+</html>
